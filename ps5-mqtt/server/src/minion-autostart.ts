@@ -297,6 +297,9 @@ export function probePort(
 // with anything that looks like a key redacted.
 export function describeReactorFailure(error: unknown, lines = 8) {
   const { stderr, message } = error as { stderr?: string; message?: string }
+  if (takionInitTimedOut(stderr ?? "")) {
+    return "Reactor play failed: Takion received no init ACK. Check Remote Play UDP connectivity to the PS5 and Docker host networking."
+  }
   const tail = (stderr ?? "")
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -347,13 +350,22 @@ export async function keepFailureScreenshots(
   }
 }
 
-// The console closed Remote Play before anything was pressed with Cross, as
-// it can just after a cold boot: worth one more try a few seconds later.
-export function consoleEndedSessionEarly(message: string) {
+function takionInitTimedOut(message: string) {
   return (
+    message.includes("Takion failed to receive init ack") &&
+    message.includes(
+      "session failed: connect: timed out waiting for the session to connect",
+    )
+  )
+}
+
+export function retryableSessionFailure(message: string) {
+  if (message.includes("Cross pressed")) return false
+  return (
+    takionInitTimedOut(message) ||
     /session failed: step \d+\/\d+ [a-z_]+: the console ended the session/.test(
       message,
-    ) && !/Cross pressed/.test(message)
+    )
   )
 }
 
@@ -589,15 +601,21 @@ export function createMinionLauncher(
         await play(macro)
           .catch(async (error: unknown) => {
             const { stderr = "" } = error as { stderr?: string }
-            if (!consoleEndedSessionEarly(stderr) || !stillEnabled())
-              throw error
+            if (!retryableSessionFailure(stderr) || !stillEnabled()) throw error
             debug(
-              "%s ended Remote Play early; trying again in %d ms",
+              "Remote Play on %s failed before launch (%s). Retrying once in %d ms",
               device.name,
+              takionInitTimedOut(stderr)
+                ? "Takion init timeout"
+                : "session ended",
               SESSION_RETRY_DELAY_MS,
             )
             await sleep(SESSION_RETRY_DELAY_MS)
-            if (!stillEnabled()) throw error
+            if (
+              !stillEnabled() ||
+              shouldSkipForGame(runningGame("", current()), options)
+            )
+              throw error
             return play(macro)
           })
           .catch((error: unknown) => {

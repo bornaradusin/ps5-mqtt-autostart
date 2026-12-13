@@ -9,6 +9,7 @@ export interface DiscoveryResponse {
 }
 
 export interface IDevice {
+  type: "PS5" | "PS4"
   id: string
   name: string
   status: "AWAKE" | "STANDBY"

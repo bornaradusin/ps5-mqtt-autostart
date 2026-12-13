@@ -10,6 +10,7 @@ import { DiskCredentialsStorage } from "playactor/dist/credentials/disk-storage"
 import { OauthCredentialRequester } from "playactor/dist/credentials/oauth/requester"
 import { WriteOnlyStorage } from "playactor/dist/credentials/write-only-storage"
 
+import { offlineRequester, validAccountId } from "./playactor/offline"
 import { discoverDevices } from "./playactor/discovery"
 import { Settings } from "./services"
 import { createErrorLogger } from "./util/error-logger"
@@ -41,6 +42,7 @@ export function setupWebserver(
   )
   app.use(bodyParser.json())
 
+  let discovered: IDiscoveredDevice[] = []
   app.get("/api/discover", async (req, res) => {
     try {
       const devices: IDiscoveredDevice[] = await discoverDevices({
@@ -49,6 +51,7 @@ export function setupWebserver(
         timeoutMillis: 5000,
       })
 
+      discovered = devices
       res.send({
         devices,
       })
@@ -80,6 +83,37 @@ export function setupWebserver(
         logError(e)
         res.status(500).send(e?.toString())
       }
+    }
+  })
+
+  app.post("/api/connect-offline", async (req, res) => {
+    const { id, accountId, pin } = req.body ?? {}
+    const device = discovered.find((d) => d.id === id && d.type === "PS5")
+    if (!device || device.status !== "AWAKE") {
+      res.status(400).send("Wake the PS5 and refresh the device list.")
+      return
+    }
+    if (
+      !validAccountId(accountId) ||
+      typeof pin !== "string" ||
+      !/^\d{8}$/.test(pin)
+    ) {
+      res.status(400).send("Enter a Base64 account ID and an eight-digit PIN.")
+      return
+    }
+    try {
+      const manager = new CredentialManager(
+        offlineRequester(accountId, pin),
+        new WriteOnlyStorage(new DiskCredentialsStorage(credentialStoragePath)),
+      )
+      await manager.getForDevice(device)
+      res.status(201).end()
+    } catch {
+      res
+        .status(502)
+        .send(
+          "Pairing failed. Check the account ID and try a new Remote Play PIN.",
+        )
     }
   })
 
@@ -147,7 +181,5 @@ async function handleDeviceAuthentication(
     new WriteOnlyStorage(new DiskCredentialsStorage(credentialStoragePath)),
   )
 
-  const fd = await cm.getForDevice(device)
-
-  debugPa(fd)
+  await cm.getForDevice(device)
 }

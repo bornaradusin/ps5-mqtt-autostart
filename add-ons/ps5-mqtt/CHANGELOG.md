@@ -3,6 +3,14 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.9-autoloader - Unreleased
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- Pair a PS5 offline with a Base64 account ID and Remote Play PIN (#2).
+- Retry once if the Remote Play stream times out waiting for a Takion init ACK.
+- Update console addresses on rediscovery and clean up stalled power commands.
+
 ## 1.9.8-autoloader - 2026-12-08
 
 Based on upstream PS5 MQTT 1.9.3.

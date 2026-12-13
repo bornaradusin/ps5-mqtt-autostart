@@ -3,6 +3,28 @@ import type { DiscoveryResponse, IDevice, ILogger, Stats } from "./types"
 export default class Api {
   constructor(private readonly logger: ILogger) {}
 
+  async pairOffline(
+    id: string,
+    accountId: string,
+    pin: string,
+  ): Promise<boolean> {
+    try {
+      const res = await fetch("api/connect-offline", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, accountId, pin }),
+      })
+      if (res.status === 201) {
+        this.logger.log("PS5 paired for Remote Play.")
+        return true
+      }
+      this.logger.error((await res.text()) || "Pairing failed.")
+    } catch {
+      this.logger.error("Could not reach PS5 MQTT.")
+    }
+    return false
+  }
+
   async connectToDevice(
     device: IDevice,
     pin: string,

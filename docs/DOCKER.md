@@ -50,7 +50,7 @@ Start it:
 docker compose up -d --build
 ```
 
-Then open `http://<docker host>:8645`, sign in to each PS5 for Remote Play,
+Then open `http://<docker host>:8645`, [pair offline](DOCS.md#pair-a-ps5-offline) or sign in to PSN,
 and the consoles show up in Home Assistant through MQTT discovery.
 
 ## Settings

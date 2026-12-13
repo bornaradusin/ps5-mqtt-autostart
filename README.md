@@ -29,7 +29,7 @@ adds autostart on wake, smarter device checks and a few standby fixes.
 
 3. Install **PS5 MQTT Autoloader**. Home Assistant builds it on your machine,
    which takes about 5 minutes on a Raspberry Pi.
-4. Start it, open its web UI and sign in to each PS5 for Remote Play.
+4. Open the web UI and [pair offline](docs/DOCS.md#pair-a-ps5-offline) or sign in to PSN.
 5. In **Configuration**, turn on **Open an app on wake** and set the title.
 
 Running Home Assistant in Docker (Container) instead of Home Assistant OS? See

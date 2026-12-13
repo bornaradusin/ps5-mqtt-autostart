@@ -14,7 +14,7 @@ import type { Device } from "../redux/types"
 import {
   buildAutostartMacro,
   createRestartBudget,
-  consoleEndedSessionEarly,
+  retryableSessionFailure,
   describeReactorFailure,
   directRouteMissedSwitch,
   keepFailureScreenshots,
@@ -482,17 +482,32 @@ describe("After launch", () => {
 })
 
 describe("Early session end", () => {
-  it("retries only when the console ended Remote Play before any Cross", () => {
+  it("retries a Takion init timeout only before Cross", () => {
+    const ack = "[chiaki E] Takion failed to receive init ack"
+    const timeout =
+      "reactor [+40.0s] session failed: connect: timed out waiting for the session to connect"
+    const stderr = [
+      ack,
+      "[chiaki I] StreamConnection completed successfully",
+      timeout,
+    ].join("\n")
+    expect(retryableSessionFailure(stderr)).toBe(true)
+    expect(retryableSessionFailure("Cross pressed\n" + stderr)).toBe(false)
+    expect(retryableSessionFailure(ack)).toBe(false)
+    expect(retryableSessionFailure(timeout)).toBe(false)
+    expect(describeReactorFailure({ stderr })).toContain("UDP")
+  })
+  it("retries when the console ended Remote Play before any Cross", () => {
     const ended =
       "reactor [+7.7s] step 3/12: select image cc-home-icon: tile 1: no frame (session ended) | reactor [+7.7s] session failed: step 3/12 select_title: the console ended the session (Remote has disconnected)"
-    expect(consoleEndedSessionEarly(ended)).toBe(true)
+    expect(retryableSessionFailure(ended)).toBe(true)
     expect(
-      consoleEndedSessionEarly(
+      retryableSessionFailure(
         "step 5/7: select entry 2: found; Cross pressed | session failed: step 6/7 select_title: the console ended the session",
       ),
     ).toBe(false)
     expect(
-      consoleEndedSessionEarly(
+      retryableSessionFailure(
         'session failed: step 6/7 select_title: title "X" not found',
       ),
     ).toBe(false)

@@ -1,5 +1,16 @@
 # Configuration
 
+## Pair a PS5 offline
+
+Wake the PS5 and select **Pair offline** on its card in the web UI. Enter the
+Base64 account ID for the active user. On the PS5, open **Settings > System >
+Remote Play > Link Device** and enter the eight-digit PIN in the web UI.
+Pairing saves the Remote Play registration locally. PSN sign-in is optional.
+
+If the log says Takion received no init ACK, the Remote Play stream timed out
+before launch. Autostart retries once after five seconds. If it keeps happening,
+check UDP traffic between the host and PS5. Docker needs `network_mode: host`.
+
 ## Open a game or app on wake
 
 Autostart is set in the add-on's **autostart** options and applies to every

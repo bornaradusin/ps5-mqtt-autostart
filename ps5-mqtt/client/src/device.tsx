@@ -9,7 +9,9 @@ export const Device: React.FC<{ device: IDevice }> = ({ device }) => {
   const { api } = React.useContext(AppContext)
   const [authUrl, setAuthUrl] = React.useState<string>("")
 
+  const [offline, setOffline] = React.useState(false)
   const onAuthExit = async () => {
+    setOffline(false)
     setAuthUrl(undefined)
   }
 
@@ -46,6 +48,12 @@ export const Device: React.FC<{ device: IDevice }> = ({ device }) => {
           />
         </Grommet.CardBody>
         <Grommet.CardFooter pad={{ horizontal: "small" }}>
+          {device.type === "PS5" && (
+            <Grommet.Button
+              label="Pair offline"
+              onClick={() => setOffline(true)}
+            />
+          )}
           <Grommet.Button
             icon={<GrommetIcons.Connect size="medium" />}
             onClick={async () => {
@@ -60,9 +68,14 @@ export const Device: React.FC<{ device: IDevice }> = ({ device }) => {
         </Grommet.CardFooter>
       </Grommet.Card>
 
-      {!!authUrl && (
+      {(offline || !!authUrl) && (
         <Grommet.Layer onEsc={onAuthExit} onClickOutside={onAuthExit}>
-          <Authenticate url={authUrl} onDone={onAuthExit} device={device} />
+          <Authenticate
+            offline={offline}
+            url={authUrl}
+            onDone={onAuthExit}
+            device={device}
+          />
         </Grommet.Layer>
       )}
     </>
