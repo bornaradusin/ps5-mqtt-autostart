@@ -3,7 +3,7 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
-## 1.9.9-autoloader - Unreleased
+## 1.9.9-autoloader - 2026-12-13
 
 Based on upstream PS5 MQTT 1.9.5.
 
