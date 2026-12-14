@@ -18,6 +18,7 @@ import {
   remoteAlreadyInUse,
   playactorLoginCommand,
   passcodeNeeded,
+  playactorFailure,
   describeReactorFailure,
   directRouteMissedSwitch,
   keepFailureScreenshots,
@@ -553,6 +554,18 @@ describe("playactorLoginCommand", () => {
   })
   it("refuses an address that isn't IPv4", () => {
     expect(() => playactorLoginCommand("x; rm", "/c.json")).toThrow()
+  })
+})
+
+describe("playactorFailure", () => {
+  it("takes the error, not the stack", () => {
+    expect(
+      playactorFailure(
+        "Error: Remote is already in use" + "
+" + "    at foo (x.js:1:2)" + "
+",
+      ),
+    ).toBe("Error: Remote is already in use")
   })
 })
 

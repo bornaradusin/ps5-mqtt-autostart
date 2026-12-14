@@ -3,6 +3,12 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.17-autoloader - 2026-12-14
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- The sign-in logs playactor's error for each try, not the end of its stack.
+
 ## 1.9.16-autoloader - 2026-12-14
 
 Based on upstream PS5 MQTT 1.9.5.

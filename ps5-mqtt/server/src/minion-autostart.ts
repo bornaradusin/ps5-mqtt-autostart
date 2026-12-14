@@ -397,6 +397,19 @@ export function playactorLoginCommand(
   )
 }
 
+// The error itself, not the stack under it.
+export function playactorFailure(output: string) {
+  const lines = output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("at ") && line !== "^")
+  return (
+    lines.find((line) =>
+      /error|refused|timed? ?out|in use|passcode/i.test(line),
+    ) ?? lines.slice(-1)[0]
+  )
+}
+
 export function passcodeNeeded(output: string) {
   return /PASSCODE_IS_NEEDED/.test(output)
 }
@@ -427,10 +440,7 @@ async function signIn(
           stderr?: string
           stdout?: string
         }
-        return (
-          (stderr + stdout).split(/\r?\n/).filter(Boolean).slice(-1)[0] ??
-          String(error)
-        )
+        return playactorFailure(stderr + "\n" + stdout) ?? String(error)
       },
     )
     if (failure === undefined) {
@@ -443,6 +453,7 @@ async function signIn(
       return true
     }
     last = failure
+    debug("Sign-in on %s, try %d: %s", device.name, attempt, failure)
     if (passcodeNeeded(failure)) {
       debug(
         "Could not sign in on %s: the account has a login passcode; set it in the add-on's options",
