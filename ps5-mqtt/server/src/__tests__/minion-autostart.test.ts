@@ -539,4 +539,3 @@ describe("remoteAlreadyInUse", () => {
     expect(remoteAlreadyInUse("Takion failed to receive init ack")).toBe(false)
   })
 })
-
