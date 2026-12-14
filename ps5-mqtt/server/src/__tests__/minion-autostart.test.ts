@@ -536,10 +536,6 @@ describe("remoteAlreadyInUse", () => {
         "[chiaki E] Reported Application Reason: 0x80108b10 (Remote is already in use)",
       ),
     ).toBe(true)
-    expect(
-      remoteAlreadyInUse(
-        "Takion failed to receive init ack",
-      ),
-    ).toBe(false)
+    expect(remoteAlreadyInUse("Takion failed to receive init ack")).toBe(false)
   })
 })
