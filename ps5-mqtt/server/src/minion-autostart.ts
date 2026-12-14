@@ -17,9 +17,7 @@ import path from "node:path"
 import { promisify } from "node:util"
 import createDebugger from "debug"
 
-import { PLAYACTOR_ENV } from "./playactor/client"
 import type { Device } from "./redux/types"
-import { buildPassCodeArg } from "./util/pass-code"
 
 const execute = promisify(execFile)
 const debug = createDebugger("@ha:ps5:minion")
@@ -373,123 +371,6 @@ export function retryableSessionFailure(message: string) {
 
 export const SESSION_RETRY_DELAY_MS = 5_000
 
-// Signing the paired account in: playactor's Remote Play login (session init,
-// the control connection, then its Login request), which the PS5 accepts on its
-// profile screen, where it refuses the video stream Reactor needs. Learned from
-// ps5upload: a booting console takes the session only in a short window, so try
-// every 2 s rather than backing off.
-export const SIGN_IN_WAIT_MS = 25_000
-export const SIGN_IN_RETRY_MS = 2_000
-// The PS5 keeps the login only if the session stays up a few seconds after it.
-export const SIGN_IN_HOLD_MS = 6_000
-// The PS5 holds a session for a moment after it closes.
-export const AFTER_SIGN_IN_MS = 3_000
-
-export function playactorLoginCommand(
-  ip: string,
-  credentialStoragePath: string,
-  loginPasscode?: string,
-) {
-  if (!/^[\d.]+$/.test(ip)) throw new Error(`not an IPv4 address: ${ip}`)
-  return (
-    `exec playactor login --ip ${ip} --timeout 4000 --connect-timeout 5000` +
-    ` --no-open-urls --no-auth` +
-    buildPassCodeArg(loginPasscode) +
-    ` -c '${credentialStoragePath.replace(/'/g, "'\\''")}'`
-  )
-}
-
-// The error itself, not the stack under it.
-export function playactorFailure(output: string) {
-  const lines = output
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("at ") && line !== "^")
-  return (
-    lines.find((line) =>
-      /error|refused|timed? ?out|in use|passcode/i.test(line),
-    ) ?? lines.slice(-1)[0]
-  )
-}
-
-export function passcodeNeeded(output: string) {
-  return /PASSCODE_IS_NEEDED/.test(output)
-}
-
-async function signIn(
-  device: Device,
-  credentialStoragePath: string,
-  loginPasscode: string | undefined,
-  stillEnabled: () => boolean,
-): Promise<boolean> {
-  const command = playactorLoginCommand(
-    device.address.address,
-    credentialStoragePath,
-    loginPasscode,
-  )
-  const started = Date.now()
-  let last: string | undefined
-  for (let attempt = 1; ; attempt++) {
-    const tried = Date.now()
-    const failure = await execute("/bin/sh", ["-c", command], {
-      timeout: 20_000,
-      killSignal: "SIGKILL",
-      env: {
-        ...PLAYACTOR_ENV,
-        PS5_MQTT_LOGIN_HOLD_MS: String(SIGN_IN_HOLD_MS),
-        DEBUG: "playactor:remoteplay:*",
-      },
-    }).then(
-      ({ stderr }) => {
-        // What the PS5 answered, for now: the login's result and the hold.
-        const trace = stderr
-          .split(/\r?\n/)
-          .filter((line) =>
-            /Received|Login|Passcode|hold|Done|SessionId|session/i.test(line),
-          )
-          .slice(-12)
-          .join(" | ")
-        if (trace) debug("Sign-in trace on %s: %s", device.name, trace)
-        return undefined
-      },
-      (error: unknown) => {
-        const { stderr = "", stdout = "" } = error as {
-          stderr?: string
-          stdout?: string
-        }
-        return playactorFailure(stderr + "\n" + stdout) ?? String(error)
-      },
-    )
-    if (failure === undefined) {
-      debug(
-        "Signed the paired account in on %s (%d s, try %d)",
-        device.name,
-        Math.round((Date.now() - started) / 1000),
-        attempt,
-      )
-      return true
-    }
-    last = failure
-    debug("Sign-in on %s, try %d: %s", device.name, attempt, failure)
-    if (passcodeNeeded(failure)) {
-      debug(
-        "Could not sign in on %s: the account has a login passcode; set it in the add-on's options",
-        device.name,
-      )
-      return false
-    }
-    if (!stillEnabled() || Date.now() - started >= SIGN_IN_WAIT_MS) break
-    await sleep(Math.max(0, SIGN_IN_RETRY_MS - (Date.now() - tried)))
-  }
-  debug(
-    "Could not sign in on %s within %d s: %s",
-    device.name,
-    Math.round((Date.now() - started) / 1000),
-    last,
-  )
-  return false
-}
-
 // After a session that found no home screen: long enough for the PS5 to load it
 // and to let go of that session (5 s was met with "Remote is already in use").
 export const HOME_SCREEN_RETRY_DELAY_MS = 9_000
@@ -778,16 +659,6 @@ export function createMinionLauncher(
         // the session before (Remote is already in use). Each is tried again
         // after a pause, for up to PROFILE_WAIT_MS but at least once; a home
         // screen missed twice goes through the menu. Never after a Cross.
-        if (
-          await signIn(
-            device,
-            credentialStoragePath,
-            loginPasscode,
-            stillEnabled,
-          )
-        )
-          await sleep(AFTER_SIGN_IN_MS)
-        if (!stillEnabled()) return
         const started = Date.now()
         let route: AutostartRoute = "direct"
         let missedSwitch = 0

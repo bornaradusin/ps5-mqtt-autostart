@@ -16,9 +16,6 @@ import {
   createRestartBudget,
   retryableSessionFailure,
   remoteAlreadyInUse,
-  playactorLoginCommand,
-  passcodeNeeded,
-  playactorFailure,
   describeReactorFailure,
   directRouteMissedSwitch,
   keepFailureScreenshots,
@@ -543,35 +540,3 @@ describe("remoteAlreadyInUse", () => {
   })
 })
 
-describe("playactorLoginCommand", () => {
-  it("logs in with the stored credentials and the passcode", () => {
-    expect(
-      playactorLoginCommand("192.168.1.160", "/data/it's.json", "1234"),
-    ).toBe(
-      "exec playactor login --ip 192.168.1.160 --timeout 4000 --connect-timeout 5000" +
-        " --no-open-urls --no-auth --pass-code '1234' -c '/data/it'\\''s.json'",
-    )
-  })
-  it("refuses an address that isn't IPv4", () => {
-    expect(() => playactorLoginCommand("x; rm", "/c.json")).toThrow()
-  })
-})
-
-describe("playactorFailure", () => {
-  it("takes the error, not the stack", () => {
-    expect(
-      playactorFailure(
-        ["Error: Remote is already in use", "    at foo (x.js:1:2)", ""].join(
-          "\n",
-        ),
-      ),
-    ).toBe("Error: Remote is already in use")
-  })
-})
-
-describe("passcodeNeeded", () => {
-  it("spots playactor's passcode error", () => {
-    expect(passcodeNeeded("RpcError: PASSCODE_IS_NEEDED")).toBe(true)
-    expect(passcodeNeeded("Error: timed out")).toBe(false)
-  })
-})

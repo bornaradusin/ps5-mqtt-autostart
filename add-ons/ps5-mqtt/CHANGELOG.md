@@ -3,6 +3,16 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.20-autoloader - 2026-12-14
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- The Remote Play sign-in from 1.9.16 to 1.9.19 is gone: the PS5 refused it
+  (403) or went back to its profile screen. Use the PS5's own auto sign-in
+  (Settings, Users and Accounts, Login Settings). Without it, a PS5 turned on
+  from off waits at its profile screen, and the add-on can't get past it.
+- The wake packet from 1.9.13 stays gone.
+
 ## 1.9.19-autoloader - 2026-12-14
 
 Based on upstream PS5 MQTT 1.9.5.
