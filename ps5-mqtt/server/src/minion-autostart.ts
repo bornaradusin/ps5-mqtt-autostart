@@ -371,6 +371,21 @@ export function retryableSessionFailure(message: string) {
 
 export const SESSION_RETRY_DELAY_MS = 5_000
 
+// After a session that found no home screen: long enough for the PS5 to load it
+// and to let go of that session (5 s was met with "Remote is already in use").
+export const HOME_SCREEN_RETRY_DELAY_MS = 9_000
+
+// The PS5 still holds the last session for a few seconds after it ends.
+export function remoteAlreadyInUse(message: string) {
+  return /Remote is already in use|Remote Play on Console is already in use/.test(
+    message,
+  )
+}
+
+// How long a launch keeps retrying while the PS5 refuses Remote Play, as it
+// does on its profile screen after a wake.
+export const PROFILE_WAIT_MS = 30_000
+
 // The direct route failed at the tab switch (not on the home screen), before
 // any Cross: safe to start over on the menu route.
 export function directRouteMissedSwitch(message: string) {
@@ -431,6 +446,13 @@ export function createMinionAutostart(
         const woke =
           wasAwake === false ||
           (wasAwake === undefined && now() - startedAt >= STARTUP_GRACE_MS)
+        if (isAwake && woke && !optIn)
+          debug("%s woke up, but autostart is off for it", device.name)
+        if (isAwake && woke && optIn && running.has(id))
+          debug(
+            "%s woke up while its last launch is still running",
+            device.name,
+          )
         if (isAwake && woke && optIn && !running.has(id)) {
           const stillEnabled = () =>
             enabled.get(id) === optIn && awake.get(id) === true
@@ -561,17 +583,50 @@ export function createMinionLauncher(
         JSON.stringify(buildAutostartMacro(options, "menu")),
       )
 
+      debug("%s woke up: opening %s", device.name, options.title)
       if (options.delayMs > 0) {
         debug("Waiting %d ms before opening %s", options.delayMs, options.title)
         await sleep(options.delayMs)
       }
-      if (!stillEnabled()) return
-      const { stderr } = await execute(
-        reactor,
-        ["power", "state", "--config", config],
-        { timeout: 10_000 },
-      )
-      if (!stderr.includes("discovery: Awake {") || !stillEnabled()) return
+      if (!stillEnabled()) {
+        debug(
+          "Not opening on %s: it went to sleep or autostart was turned off",
+          device.name,
+        )
+        return
+      }
+      // Right after a wake or a restart the console can still be starting up:
+      // ask again for up to PROFILE_WAIT_MS before giving up.
+      const askedFrom = Date.now()
+      let stderr = ""
+      for (;;) {
+        stderr = await execute(
+          reactor,
+          ["power", "state", "--config", config],
+          { timeout: 10_000 },
+        ).then(
+          (result) => result.stderr,
+          (error: unknown) => (error as { stderr?: string }).stderr ?? "",
+        )
+        if (stderr.includes("discovery: Awake {") || !stillEnabled()) break
+        if (Date.now() - askedFrom >= PROFILE_WAIT_MS) break
+        await sleep(SESSION_RETRY_DELAY_MS)
+      }
+      if (!stillEnabled()) {
+        debug(
+          "Not opening on %s: it went to sleep or autostart was turned off",
+          device.name,
+        )
+        return
+      }
+      if (!stderr.includes("discovery: Awake {")) {
+        debug(
+          "Not opening on %s: it doesn't answer as awake over Remote Play (%s)",
+          device.name,
+          stderr.split(/\r?\n/).filter(Boolean).slice(-1)[0] ?? "no answer",
+        )
+        return
+      }
       const game = runningGame(stderr, current())
       if (shouldSkipForGame(game, options)) {
         debug("Skipping launch on %s: %s is running", device.name, game)
@@ -598,41 +653,72 @@ export function createMinionLauncher(
           execute(reactor, ["play", file, "--config", config], {
             timeout: 90_000,
           })
-        await play(macro)
-          .catch(async (error: unknown) => {
+        // Right after a wake the PS5 can refuse Remote Play (its profile
+        // screen, or Remote Play not ready yet: Takion init timeout), still be
+        // loading its home screen (the tab switch isn't there), or still hold
+        // the session before (Remote is already in use). Each is tried again
+        // after a pause, for up to PROFILE_WAIT_MS but at least once; a home
+        // screen missed twice goes through the menu. Never after a Cross.
+        const started = Date.now()
+        let route: AutostartRoute = "direct"
+        let missedSwitch = 0
+        for (let attempt = 1; ; attempt++) {
+          try {
+            await play(route === "direct" ? macro : menuMacro)
+            break
+          } catch (error) {
             const { stderr = "" } = error as { stderr?: string }
-            if (!retryableSessionFailure(stderr) || !stillEnabled()) throw error
-            debug(
-              "Remote Play on %s failed before launch (%s). Retrying once in %d ms",
-              device.name,
-              takionInitTimedOut(stderr)
-                ? "Takion init timeout"
-                : "session ended",
-              SESSION_RETRY_DELAY_MS,
-            )
-            await sleep(SESSION_RETRY_DELAY_MS)
+            const crossed = stderr.includes("Cross pressed")
+            const inUse = !crossed && remoteAlreadyInUse(stderr)
+            const missed =
+              !crossed && route === "direct" && directRouteMissedSwitch(stderr)
+            const refused = retryableSessionFailure(stderr)
+            const outOfTime =
+              attempt > 1 && Date.now() - started >= PROFILE_WAIT_MS
             if (
+              !(inUse || missed || refused) ||
+              outOfTime ||
               !stillEnabled() ||
               shouldSkipForGame(runningGame("", current()), options)
+            ) {
+              if (outOfTime && takionInitTimedOut(stderr))
+                debug(
+                  "Remote Play on %s still refused after %d s: no profile signed in?",
+                  device.name,
+                  Math.round((Date.now() - started) / 1000),
+                )
+              const saved = await keepFailureScreenshots(
+                directory,
+                screenshotDir,
+              )
+              // The message carries Reactor's output; this target has no Error cause.
+              // eslint-disable-next-line preserve-caught-error
+              throw new Error(
+                describeReactorFailure(error) +
+                  (saved.length
+                    ? ` (screenshots kept in ${screenshotDir}: ${saved.join(", ")})`
+                    : ""),
+              )
+            }
+            if (missed && ++missedSwitch >= 2) route = "menu"
+            debug(
+              "%s on %s; trying again in %d ms%s",
+              inUse
+                ? "Remote Play is still busy with the last session"
+                : missed
+                  ? "The home screen isn't ready yet"
+                  : takionInitTimedOut(stderr)
+                    ? "Remote Play refused (profile screen or still starting)"
+                    : "The console ended the session",
+              device.name,
+              missed ? HOME_SCREEN_RETRY_DELAY_MS : SESSION_RETRY_DELAY_MS,
+              route === "menu" ? " through the menu" : "",
             )
-              throw error
-            return play(macro)
-          })
-          .catch((error: unknown) => {
-            const { stderr = "" } = error as { stderr?: string }
-            if (!directRouteMissedSwitch(stderr)) throw error
-            debug("Tab switch not found on %s; using the menu", device.name)
-            return play(menuMacro)
-          })
-          .catch(async (error: unknown) => {
-            const saved = await keepFailureScreenshots(directory, screenshotDir)
-            throw new Error(
-              describeReactorFailure(error) +
-                (saved.length
-                  ? ` (screenshots kept in ${screenshotDir}: ${saved.join(", ")})`
-                  : ""),
+            await sleep(
+              missed ? HOME_SCREEN_RETRY_DELAY_MS : SESSION_RETRY_DELAY_MS,
             )
-          })
+          }
+        }
         debug("Opened %s on %s", options.title, device.name)
 
         if (

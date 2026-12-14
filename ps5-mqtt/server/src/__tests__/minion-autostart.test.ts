@@ -15,6 +15,7 @@ import {
   buildAutostartMacro,
   createRestartBudget,
   retryableSessionFailure,
+  remoteAlreadyInUse,
   describeReactorFailure,
   directRouteMissedSwitch,
   keepFailureScreenshots,
@@ -525,5 +526,16 @@ describe("Reactor features", () => {
     )
     expect(select).not.toHaveProperty("title_match")
     expect(withReactorFeatures(options, true)).toBe(options)
+  })
+})
+
+describe("remoteAlreadyInUse", () => {
+  it("tells a session the PS5 still holds", () => {
+    expect(
+      remoteAlreadyInUse(
+        "[chiaki E] Reported Application Reason: 0x80108b10 (Remote is already in use)",
+      ),
+    ).toBe(true)
+    expect(remoteAlreadyInUse("Takion failed to receive init ack")).toBe(false)
   })
 })
