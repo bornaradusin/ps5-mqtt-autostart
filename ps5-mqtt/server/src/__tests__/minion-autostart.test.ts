@@ -561,9 +561,9 @@ describe("playactorFailure", () => {
   it("takes the error, not the stack", () => {
     expect(
       playactorFailure(
-        "Error: Remote is already in use" + "
-" + "    at foo (x.js:1:2)" + "
-",
+        ["Error: Remote is already in use", "    at foo (x.js:1:2)", ""].join(
+          "\n",
+        ),
       ),
     ).toBe("Error: Remote is already in use")
   })
