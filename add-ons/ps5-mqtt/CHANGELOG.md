@@ -3,6 +3,14 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.15-autoloader - 2026-12-14
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- After a session that found no home screen, the next try waits 9 seconds
+  instead of 5, so the PS5 has let go of that session (it said "Remote is
+  already in use" and needed a third session).
+
 ## 1.9.14-autoloader - 2026-12-14
 
 Based on upstream PS5 MQTT 1.9.5.

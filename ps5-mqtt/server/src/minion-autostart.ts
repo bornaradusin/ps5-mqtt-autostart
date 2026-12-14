@@ -372,6 +372,10 @@ export function retryableSessionFailure(message: string) {
 
 export const SESSION_RETRY_DELAY_MS = 5_000
 
+// After a session that found no home screen: long enough for the PS5 to load it
+// and to let go of that session (5 s was met with "Remote is already in use").
+export const HOME_SCREEN_RETRY_DELAY_MS = 9_000
+
 // Remote Play's wake packet (chiaki-ng discovery.c WAKEUP, as Reactor sends it),
 // whose user-credential is the registration key read as a hex number. A PS5 in rest
 // mode wakes and signs that account in; sent while it shows its profile screen, it
@@ -766,10 +770,12 @@ export function createMinionLauncher(
                     ? "Remote Play refused (profile screen or still starting)"
                     : "The console ended the session",
               device.name,
-              SESSION_RETRY_DELAY_MS,
+              missed ? HOME_SCREEN_RETRY_DELAY_MS : SESSION_RETRY_DELAY_MS,
               route === "menu" ? " through the menu" : "",
             )
-            await sleep(SESSION_RETRY_DELAY_MS)
+            await sleep(
+              missed ? HOME_SCREEN_RETRY_DELAY_MS : SESSION_RETRY_DELAY_MS,
+            )
           }
         }
         debug("Opened %s on %s", options.title, device.name)
