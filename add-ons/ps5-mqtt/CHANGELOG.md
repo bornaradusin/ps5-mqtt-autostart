@@ -3,6 +3,14 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.18-autoloader - 2026-12-14
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- The sign-in holds its Remote Play session 6 s after the login, answering the
+  PS5's heartbeats, so the login sticks (it got through but the PS5 went back
+  to its profile screen when the session closed at once).
+
 ## 1.9.17-autoloader - 2026-12-14
 
 Based on upstream PS5 MQTT 1.9.5.

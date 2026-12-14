@@ -380,6 +380,8 @@ export const SESSION_RETRY_DELAY_MS = 5_000
 // every 2 s rather than backing off.
 export const SIGN_IN_WAIT_MS = 25_000
 export const SIGN_IN_RETRY_MS = 2_000
+// The PS5 keeps the login only if the session stays up a few seconds after it.
+export const SIGN_IN_HOLD_MS = 6_000
 // The PS5 holds a session for a moment after it closes.
 export const AFTER_SIGN_IN_MS = 3_000
 
@@ -430,9 +432,9 @@ async function signIn(
   for (let attempt = 1; ; attempt++) {
     const tried = Date.now()
     const failure = await execute("/bin/sh", ["-c", command], {
-      timeout: 15_000,
+      timeout: 20_000,
       killSignal: "SIGKILL",
-      env: PLAYACTOR_ENV,
+      env: { ...PLAYACTOR_ENV, PS5_MQTT_LOGIN_HOLD_MS: String(SIGN_IN_HOLD_MS) },
     }).then(
       () => undefined,
       (error: unknown) => {
