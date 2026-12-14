@@ -3,6 +3,15 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.14-autoloader - 2026-12-14
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- Experiment: when the PS5 refuses Remote Play (as it does on its profile
+  screen), the add-on sends it Remote Play's wake packet with the paired
+  account before trying again, which may sign that account in. The log says
+  "Sent … the wake packet with the paired account".
+
 ## 1.9.13-autoloader - 2026-12-14
 
 Based on upstream PS5 MQTT 1.9.5.

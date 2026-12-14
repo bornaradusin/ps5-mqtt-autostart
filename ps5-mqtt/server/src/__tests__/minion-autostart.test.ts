@@ -16,6 +16,7 @@ import {
   createRestartBudget,
   retryableSessionFailure,
   remoteAlreadyInUse,
+  wakePacket,
   describeReactorFailure,
   directRouteMissedSwitch,
   keepFailureScreenshots,
@@ -537,5 +538,14 @@ describe("remoteAlreadyInUse", () => {
       ),
     ).toBe(true)
     expect(remoteAlreadyInUse("Takion failed to receive init ack")).toBe(false)
+  })
+})
+
+describe("wakePacket", () => {
+  it("is Reactor's and chiaki-ng's PS5 WAKEUP", () => {
+    expect(wakePacket("0a1b2c3d").toString("latin1")).toBe(
+      "WAKEUP * HTTP/1.1\nclient-type:vr\nauth-type:R\nmodel:w\napp-type:r\n" +
+        "user-credential:169552957\ndevice-discovery-protocol-version:00030010\n\0",
+    )
   })
 })

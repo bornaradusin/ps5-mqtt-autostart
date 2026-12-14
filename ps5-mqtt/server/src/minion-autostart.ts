@@ -10,6 +10,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises"
+import { createSocket } from "node:dgram"
 import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -371,6 +372,38 @@ export function retryableSessionFailure(message: string) {
 
 export const SESSION_RETRY_DELAY_MS = 5_000
 
+// Remote Play's wake packet (chiaki-ng discovery.c WAKEUP, as Reactor sends it),
+// whose user-credential is the registration key read as a hex number. A PS5 in rest
+// mode wakes and signs that account in; sent while it shows its profile screen, it
+// may sign the account in there too (an experiment: the PS5 refuses Remote Play on
+// that screen, so nothing else can get past it).
+export function wakePacket(registKey: string) {
+  const credential = BigInt("0x" + registKey).toString(10)
+  return Buffer.from(
+    "WAKEUP * HTTP/1.1\nclient-type:vr\nauth-type:R\nmodel:w\napp-type:r\n" +
+      `user-credential:${credential}\n` +
+      "device-discovery-protocol-version:00030010\n\0",
+    "latin1",
+  )
+}
+
+export async function sendWakePacket(host: string, registKey: string) {
+  const packet = wakePacket(registKey)
+  const socket = createSocket("udp4")
+  try {
+    for (let i = 0; i < 3; i++) {
+      if (i) await sleep(300)
+      await new Promise<void>((resolve, reject) =>
+        socket.send(packet, 9302, host, (error) =>
+          error ? reject(error) : resolve(),
+        ),
+      )
+    }
+  } finally {
+    socket.close()
+  }
+}
+
 // The PS5 still holds the last session for a few seconds after it ends.
 export function remoteAlreadyInUse(message: string) {
   return /Remote is already in use|Remote Play on Console is already in use/.test(
@@ -697,6 +730,28 @@ export function createMinionLauncher(
               )
             }
             if (missed && ++missedSwitch >= 2) route = "menu"
+            if (refused && takionInitTimedOut(stderr)) {
+              const registKey = await readFile(
+                path.join(directory, "keys.json"),
+                "utf8",
+              )
+                .then(
+                  (text) =>
+                    (JSON.parse(text) as { regist_key?: string }).regist_key,
+                )
+                .catch(() => undefined)
+              if (registKey && /^[a-f\d]{1,16}$/i.test(registKey)) {
+                await sendWakePacket(device.address.address, registKey).then(
+                  () =>
+                    debug(
+                      "Sent %s the wake packet with the paired account, to sign it in",
+                      device.name,
+                    ),
+                  (error: unknown) =>
+                    debug("Could not send %s the wake packet: %o", device.name, error),
+                )
+              }
+            }
             debug(
               "%s on %s; trying again in %d ms%s",
               inUse
