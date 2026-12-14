@@ -607,7 +607,10 @@ export function createMinionLauncher(
         // picks a profile, for up to PROFILE_WAIT_MS. A session the console
         // ended is retried once.
         const firstTry = Date.now()
-        const retry = async (error: unknown, tries: number): Promise<void> => {
+        const retry = async (
+          error: unknown,
+          tries: number,
+        ): Promise<unknown> => {
           const { stderr = "" } = error as { stderr?: string }
           if (!retryableSessionFailure(stderr) || !stillEnabled()) throw error
           const takion = takionInitTimedOut(stderr)
