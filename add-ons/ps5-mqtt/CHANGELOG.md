@@ -3,6 +3,13 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.19-autoloader - 2026-12-14
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- The sign-in logs what the PS5 answered (playactor's trace) and whether the
+  hold ran, to find why the login doesn't stick.
+
 ## 1.9.18-autoloader - 2026-12-14
 
 Based on upstream PS5 MQTT 1.9.5.

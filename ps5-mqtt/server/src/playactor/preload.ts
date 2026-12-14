@@ -29,11 +29,14 @@ if (holdMs > 0) {
     }
     const proto = remoteplay.RemotePlayDeviceConnection.prototype
     const close = proto.close
+    process.stderr.write(`ps5-mqtt: hold ready (${holdMs} ms)\n`)
     proto.close = async function (this: unknown) {
+      process.stderr.write(`ps5-mqtt: hold ${holdMs} ms before closing\n`)
       await new Promise((resolve) => setTimeout(resolve, holdMs))
       return close.call(this)
     }
-  } catch {
+  } catch (error) {
     // An older or newer playactor: sign in without the hold.
+    process.stderr.write(`ps5-mqtt: no hold: ${String(error)}\n`)
   }
 }

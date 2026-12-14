@@ -437,9 +437,21 @@ async function signIn(
       env: {
         ...PLAYACTOR_ENV,
         PS5_MQTT_LOGIN_HOLD_MS: String(SIGN_IN_HOLD_MS),
+        DEBUG: "playactor:remoteplay:*",
       },
     }).then(
-      () => undefined,
+      ({ stderr }) => {
+        // What the PS5 answered, for now: the login's result and the hold.
+        const trace = stderr
+          .split(/\r?\n/)
+          .filter((line) =>
+            /Received|Login|Passcode|hold|Done|SessionId|session/i.test(line),
+          )
+          .slice(-12)
+          .join(" | ")
+        if (trace) debug("Sign-in trace on %s: %s", device.name, trace)
+        return undefined
+      },
       (error: unknown) => {
         const { stderr = "", stdout = "" } = error as {
           stderr?: string
