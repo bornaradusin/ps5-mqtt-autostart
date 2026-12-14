@@ -3,6 +3,18 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.13-autoloader - 2026-12-14
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- A launch right after a wake waits for the PS5: if its home screen is still
+  loading (the Games / Media switch isn't there yet) it tries again 5 seconds
+  later, going through the menu only after a second miss.
+- "Remote is already in use", which the PS5 says for a few seconds after a
+  session ends, is tried again instead of failing the launch.
+- The 30-second wait always allows at least one more try: a single refused
+  connection can take longer than that on its own.
+
 ## 1.9.12-autoloader - 2026-12-14
 
 Based on upstream PS5 MQTT 1.9.5.

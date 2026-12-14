@@ -371,6 +371,13 @@ export function retryableSessionFailure(message: string) {
 
 export const SESSION_RETRY_DELAY_MS = 5_000
 
+// The PS5 still holds the last session for a few seconds after it ends.
+export function remoteAlreadyInUse(message: string) {
+  return /Remote is already in use|Remote Play on Console is already in use/.test(
+    message,
+  )
+}
+
 // How long a launch keeps retrying while the PS5 refuses Remote Play, as it
 // does on its profile screen after a wake.
 export const PROFILE_WAIT_MS = 30_000
@@ -642,59 +649,68 @@ export function createMinionLauncher(
           execute(reactor, ["play", file, "--config", config], {
             timeout: 90_000,
           })
-        // While the PS5 shows its "Who's playing?" screen it takes no Remote
-        // Play session (Takion init timeout), so keep trying until someone
-        // picks a profile, for up to PROFILE_WAIT_MS. A session the console
-        // ended is retried once.
-        const firstTry = Date.now()
-        const retry = async (
-          error: unknown,
-          tries: number,
-        ): Promise<unknown> => {
-          const { stderr = "" } = error as { stderr?: string }
-          if (!retryableSessionFailure(stderr) || !stillEnabled()) throw error
-          const takion = takionInitTimedOut(stderr)
-          if (!takion && tries > 0) throw error
-          if (takion && Date.now() - firstTry >= PROFILE_WAIT_MS) {
-            debug(
-              "Remote Play on %s still refused after %d s: no profile signed in?",
-              device.name,
-              Math.round(PROFILE_WAIT_MS / 1000),
-            )
-            throw error
-          }
-          debug(
-            "Remote Play on %s failed before launch (%s). Retrying in %d ms%s",
-            device.name,
-            takion ? "Takion init timeout" : "session ended",
-            SESSION_RETRY_DELAY_MS,
-            takion ? " (waiting for a profile to be picked on the PS5)" : "",
-          )
-          await sleep(SESSION_RETRY_DELAY_MS)
-          if (
-            !stillEnabled() ||
-            shouldSkipForGame(runningGame("", current()), options)
-          )
-            throw error
-          return play(macro).catch((next: unknown) => retry(next, tries + 1))
-        }
-        await play(macro)
-          .catch((error: unknown) => retry(error, 0))
-          .catch((error: unknown) => {
+        // Right after a wake the PS5 can refuse Remote Play (its profile
+        // screen, or Remote Play not ready yet: Takion init timeout), still be
+        // loading its home screen (the tab switch isn't there), or still hold
+        // the session before (Remote is already in use). Each is tried again
+        // after a pause, for up to PROFILE_WAIT_MS but at least once; a home
+        // screen missed twice goes through the menu. Never after a Cross.
+        const started = Date.now()
+        let route: AutostartRoute = "direct"
+        let missedSwitch = 0
+        for (let attempt = 1; ; attempt++) {
+          try {
+            await play(route === "direct" ? macro : menuMacro)
+            break
+          } catch (error) {
             const { stderr = "" } = error as { stderr?: string }
-            if (!directRouteMissedSwitch(stderr)) throw error
-            debug("Tab switch not found on %s; using the menu", device.name)
-            return play(menuMacro)
-          })
-          .catch(async (error: unknown) => {
-            const saved = await keepFailureScreenshots(directory, screenshotDir)
-            throw new Error(
-              describeReactorFailure(error) +
-                (saved.length
-                  ? ` (screenshots kept in ${screenshotDir}: ${saved.join(", ")})`
-                  : ""),
+            const crossed = stderr.includes("Cross pressed")
+            const inUse = !crossed && remoteAlreadyInUse(stderr)
+            const missed =
+              !crossed && route === "direct" && directRouteMissedSwitch(stderr)
+            const refused = retryableSessionFailure(stderr)
+            const outOfTime =
+              attempt > 1 && Date.now() - started >= PROFILE_WAIT_MS
+            if (
+              !(inUse || missed || refused) ||
+              outOfTime ||
+              !stillEnabled() ||
+              shouldSkipForGame(runningGame("", current()), options)
+            ) {
+              if (outOfTime && takionInitTimedOut(stderr))
+                debug(
+                  "Remote Play on %s still refused after %d s: no profile signed in?",
+                  device.name,
+                  Math.round((Date.now() - started) / 1000),
+                )
+              const saved = await keepFailureScreenshots(
+                directory,
+                screenshotDir,
+              )
+              throw new Error(
+                describeReactorFailure(error) +
+                  (saved.length
+                    ? ` (screenshots kept in ${screenshotDir}: ${saved.join(", ")})`
+                    : ""),
+              )
+            }
+            if (missed && ++missedSwitch >= 2) route = "menu"
+            debug(
+              "%s on %s; trying again in %d ms%s",
+              inUse
+                ? "Remote Play is still busy with the last session"
+                : missed
+                  ? "The home screen isn't ready yet"
+                  : takionInitTimedOut(stderr)
+                    ? "Remote Play refused (profile screen or still starting)"
+                    : "The console ended the session",
+              device.name,
+              SESSION_RETRY_DELAY_MS,
+              route === "menu" ? " through the menu" : "",
             )
-          })
+            await sleep(SESSION_RETRY_DELAY_MS)
+          }
+        }
         debug("Opened %s on %s", options.title, device.name)
 
         if (
