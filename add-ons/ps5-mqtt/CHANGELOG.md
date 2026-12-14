@@ -3,6 +3,16 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.11-autoloader - 2026-12-14
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- The log says what autostart does on each wake: that it starts, or why it
+  doesn't (autostart off for that PS5, a launch still running, the console
+  asleep again, or not answering as awake over Remote Play).
+- Right after a wake or a restart, a PS5 that doesn't answer as awake yet is
+  asked again for up to 30 seconds instead of the launch stopping silently.
+
 ## 1.9.10-autoloader - 2026-12-14
 
 Based on upstream PS5 MQTT 1.9.5.

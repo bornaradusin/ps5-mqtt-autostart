@@ -435,6 +435,10 @@ export function createMinionAutostart(
         const woke =
           wasAwake === false ||
           (wasAwake === undefined && now() - startedAt >= STARTUP_GRACE_MS)
+        if (isAwake && woke && !optIn)
+          debug("%s woke up, but autostart is off for it", device.name)
+        if (isAwake && woke && optIn && running.has(id))
+          debug("%s woke up while its last launch is still running", device.name)
         if (isAwake && woke && optIn && !running.has(id)) {
           const stillEnabled = () =>
             enabled.get(id) === optIn && awake.get(id) === true
@@ -565,17 +569,44 @@ export function createMinionLauncher(
         JSON.stringify(buildAutostartMacro(options, "menu")),
       )
 
+      debug("%s woke up: opening %s", device.name, options.title)
       if (options.delayMs > 0) {
         debug("Waiting %d ms before opening %s", options.delayMs, options.title)
         await sleep(options.delayMs)
       }
-      if (!stillEnabled()) return
-      const { stderr } = await execute(
-        reactor,
-        ["power", "state", "--config", config],
-        { timeout: 10_000 },
-      )
-      if (!stderr.includes("discovery: Awake {") || !stillEnabled()) return
+      if (!stillEnabled()) {
+        debug("Not opening on %s: it went to sleep or autostart was turned off", device.name)
+        return
+      }
+      // Right after a wake or a restart the console can still be starting up:
+      // ask again for up to PROFILE_WAIT_MS before giving up.
+      const askedFrom = Date.now()
+      let stderr = ""
+      for (;;) {
+        stderr = await execute(
+          reactor,
+          ["power", "state", "--config", config],
+          { timeout: 10_000 },
+        ).then(
+          (result) => result.stderr,
+          (error: unknown) => (error as { stderr?: string }).stderr ?? "",
+        )
+        if (stderr.includes("discovery: Awake {") || !stillEnabled()) break
+        if (Date.now() - askedFrom >= PROFILE_WAIT_MS) break
+        await sleep(SESSION_RETRY_DELAY_MS)
+      }
+      if (!stillEnabled()) {
+        debug("Not opening on %s: it went to sleep or autostart was turned off", device.name)
+        return
+      }
+      if (!stderr.includes("discovery: Awake {")) {
+        debug(
+          "Not opening on %s: it doesn't answer as awake over Remote Play (%s)",
+          device.name,
+          stderr.split(/\r?\n/).filter(Boolean).slice(-1)[0] ?? "no answer",
+        )
+        return
+      }
       const game = runningGame(stderr, current())
       if (shouldSkipForGame(game, options)) {
         debug("Skipping launch on %s: %s is running", device.name, game)
