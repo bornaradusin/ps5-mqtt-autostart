@@ -751,7 +751,12 @@ export function createMinionLauncher(
         // after a pause, for up to PROFILE_WAIT_MS but at least once; a home
         // screen missed twice goes through the menu. Never after a Cross.
         if (
-          await signIn(device, credentialStoragePath, loginPasscode, stillEnabled)
+          await signIn(
+            device,
+            credentialStoragePath,
+            loginPasscode,
+            stillEnabled,
+          )
         )
           await sleep(AFTER_SIGN_IN_MS)
         if (!stillEnabled()) return
