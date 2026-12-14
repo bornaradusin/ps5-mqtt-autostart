@@ -434,7 +434,10 @@ async function signIn(
     const failure = await execute("/bin/sh", ["-c", command], {
       timeout: 20_000,
       killSignal: "SIGKILL",
-      env: { ...PLAYACTOR_ENV, PS5_MQTT_LOGIN_HOLD_MS: String(SIGN_IN_HOLD_MS) },
+      env: {
+        ...PLAYACTOR_ENV,
+        PS5_MQTT_LOGIN_HOLD_MS: String(SIGN_IN_HOLD_MS),
+      },
     }).then(
       () => undefined,
       (error: unknown) => {
