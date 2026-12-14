@@ -438,7 +438,10 @@ export function createMinionAutostart(
         if (isAwake && woke && !optIn)
           debug("%s woke up, but autostart is off for it", device.name)
         if (isAwake && woke && optIn && running.has(id))
-          debug("%s woke up while its last launch is still running", device.name)
+          debug(
+            "%s woke up while its last launch is still running",
+            device.name,
+          )
         if (isAwake && woke && optIn && !running.has(id)) {
           const stillEnabled = () =>
             enabled.get(id) === optIn && awake.get(id) === true
@@ -575,7 +578,10 @@ export function createMinionLauncher(
         await sleep(options.delayMs)
       }
       if (!stillEnabled()) {
-        debug("Not opening on %s: it went to sleep or autostart was turned off", device.name)
+        debug(
+          "Not opening on %s: it went to sleep or autostart was turned off",
+          device.name,
+        )
         return
       }
       // Right after a wake or a restart the console can still be starting up:
@@ -596,7 +602,10 @@ export function createMinionLauncher(
         await sleep(SESSION_RETRY_DELAY_MS)
       }
       if (!stillEnabled()) {
-        debug("Not opening on %s: it went to sleep or autostart was turned off", device.name)
+        debug(
+          "Not opening on %s: it went to sleep or autostart was turned off",
+          device.name,
+        )
         return
       }
       if (!stderr.includes("discovery: Awake {")) {
