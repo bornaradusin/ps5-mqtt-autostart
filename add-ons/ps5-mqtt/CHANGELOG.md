@@ -3,6 +3,13 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.12-autoloader - 2026-12-14
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- On start, the log says whether autostart on wake is on and what it opens,
+  or why it is off (Open an app on wake turned off, or Reactor missing).
+
 ## 1.9.11-autoloader - 2026-12-14
 
 Based on upstream PS5 MQTT 1.9.5.
