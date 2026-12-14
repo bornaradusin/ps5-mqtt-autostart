@@ -413,7 +413,7 @@ async function signIn(
     loginPasscode,
   )
   const started = Date.now()
-  let last = ""
+  let last: string | undefined
   for (let attempt = 1; ; attempt++) {
     const tried = Date.now()
     const failure = await execute("/bin/sh", ["-c", command], {

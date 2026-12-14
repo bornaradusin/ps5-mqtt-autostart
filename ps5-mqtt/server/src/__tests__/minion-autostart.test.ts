@@ -548,7 +548,7 @@ describe("playactorLoginCommand", () => {
       playactorLoginCommand("192.168.1.160", "/data/it's.json", "1234"),
     ).toBe(
       "exec playactor login --ip 192.168.1.160 --timeout 4000 --connect-timeout 5000" +
-        " --no-open-urls --no-auth --pass-code '1234' -c '/data/it'\''s.json'",
+        " --no-open-urls --no-auth --pass-code '1234' -c '/data/it'\\''s.json'",
     )
   })
   it("refuses an address that isn't IPv4", () => {
