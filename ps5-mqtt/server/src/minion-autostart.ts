@@ -692,6 +692,7 @@ export function createMinionLauncher(
                   (saved.length
                     ? ` (screenshots kept in ${screenshotDir}: ${saved.join(", ")})`
                     : ""),
+                { cause: error },
               )
             }
             if (missed && ++missedSwitch >= 2) route = "menu"
