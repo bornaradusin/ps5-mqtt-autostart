@@ -748,7 +748,11 @@ export function createMinionLauncher(
                       device.name,
                     ),
                   (error: unknown) =>
-                    debug("Could not send %s the wake packet: %o", device.name, error),
+                    debug(
+                      "Could not send %s the wake packet: %o",
+                      device.name,
+                      error,
+                    ),
                 )
               }
             }
