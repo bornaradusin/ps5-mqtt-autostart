@@ -687,12 +687,13 @@ export function createMinionLauncher(
                 directory,
                 screenshotDir,
               )
+              // The message carries Reactor's output; this target has no Error cause.
+              // eslint-disable-next-line preserve-caught-error
               throw new Error(
                 describeReactorFailure(error) +
                   (saved.length
                     ? ` (screenshots kept in ${screenshotDir}: ${saved.join(", ")})`
                     : ""),
-                { cause: error },
               )
             }
             if (missed && ++missedSwitch >= 2) route = "menu"
