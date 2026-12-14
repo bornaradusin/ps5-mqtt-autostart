@@ -3,6 +3,14 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.10-autoloader - 2026-12-14
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- After a wake, a launch waits for the PS5's "Who's playing?" screen: the
+  console takes no Remote Play session until a profile is picked, so the
+  launch keeps retrying for up to 30 seconds instead of once after 5 seconds.
+
 ## 1.9.9-autoloader - 2026-12-13
 
 Based on upstream PS5 MQTT 1.9.5.

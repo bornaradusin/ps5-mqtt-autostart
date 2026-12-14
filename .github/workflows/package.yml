@@ -1,0 +1,34 @@
+---
+name: Package add-on
+
+# Checks and tests the server, rebuilds add-ons/ps5-mqtt/app (scripts/package-addon.sh)
+# and commits it, so the add-on can be changed from a PC without Node.
+# yamllint disable-line rule:truthy
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: corepack enable
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.22.1
+          cache: yarn
+      - run: yarn install --immutable
+      - run: yarn format
+      - run: yarn typecheck
+      - run: yarn lint
+      - run: yarn test/unit
+      - run: bash scripts/package-addon.sh
+      - name: Commit the rebuilt add-on
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A add-ons/ps5-mqtt ps5-mqtt
+          git diff --cached --quiet || git commit -m "Rebuild the add-on" && git push

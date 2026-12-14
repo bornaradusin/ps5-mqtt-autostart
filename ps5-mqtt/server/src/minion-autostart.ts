@@ -371,6 +371,10 @@ export function retryableSessionFailure(message: string) {
 
 export const SESSION_RETRY_DELAY_MS = 5_000
 
+// How long a launch keeps retrying while the PS5 refuses Remote Play, as it
+// does on its profile screen after a wake.
+export const PROFILE_WAIT_MS = 30_000
+
 // The direct route failed at the tab switch (not on the home screen), before
 // any Cross: safe to start over on the menu route.
 export function directRouteMissedSwitch(message: string) {
@@ -598,26 +602,41 @@ export function createMinionLauncher(
           execute(reactor, ["play", file, "--config", config], {
             timeout: 90_000,
           })
-        await play(macro)
-          .catch(async (error: unknown) => {
-            const { stderr = "" } = error as { stderr?: string }
-            if (!retryableSessionFailure(stderr) || !stillEnabled()) throw error
+        // While the PS5 shows its "Who's playing?" screen it takes no Remote
+        // Play session (Takion init timeout), so keep trying until someone
+        // picks a profile, for up to PROFILE_WAIT_MS. A session the console
+        // ended is retried once.
+        const firstTry = Date.now()
+        const retry = async (error: unknown, tries: number): Promise<void> => {
+          const { stderr = "" } = error as { stderr?: string }
+          if (!retryableSessionFailure(stderr) || !stillEnabled()) throw error
+          const takion = takionInitTimedOut(stderr)
+          if (!takion && tries > 0) throw error
+          if (takion && Date.now() - firstTry >= PROFILE_WAIT_MS) {
             debug(
-              "Remote Play on %s failed before launch (%s). Retrying once in %d ms",
+              "Remote Play on %s still refused after %d s: no profile signed in?",
               device.name,
-              takionInitTimedOut(stderr)
-                ? "Takion init timeout"
-                : "session ended",
-              SESSION_RETRY_DELAY_MS,
+              Math.round(PROFILE_WAIT_MS / 1000),
             )
-            await sleep(SESSION_RETRY_DELAY_MS)
-            if (
-              !stillEnabled() ||
-              shouldSkipForGame(runningGame("", current()), options)
-            )
-              throw error
-            return play(macro)
-          })
+            throw error
+          }
+          debug(
+            "Remote Play on %s failed before launch (%s). Retrying in %d ms%s",
+            device.name,
+            takion ? "Takion init timeout" : "session ended",
+            SESSION_RETRY_DELAY_MS,
+            takion ? " (waiting for a profile to be picked on the PS5)" : "",
+          )
+          await sleep(SESSION_RETRY_DELAY_MS)
+          if (
+            !stillEnabled() ||
+            shouldSkipForGame(runningGame("", current()), options)
+          )
+            throw error
+          return play(macro).catch((next: unknown) => retry(next, tries + 1))
+        }
+        await play(macro)
+          .catch((error: unknown) => retry(error, 0))
           .catch((error: unknown) => {
             const { stderr = "" } = error as { stderr?: string }
             if (!directRouteMissedSwitch(stderr)) throw error
