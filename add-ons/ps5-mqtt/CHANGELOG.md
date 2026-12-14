@@ -3,6 +3,16 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.16-autoloader - 2026-12-14
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- On wake, signs the paired account in through Remote Play's login (playactor),
+  which the PS5 accepts on its profile screen, before opening the app. Tried
+  every 2 s for up to 25 s. If the account has a login passcode, set it in the
+  add-on's options.
+- The wake-packet sign-in from 1.9.13 is gone: the PS5 ignored it.
+
 ## 1.9.15-autoloader - 2026-12-14
 
 Based on upstream PS5 MQTT 1.9.5.

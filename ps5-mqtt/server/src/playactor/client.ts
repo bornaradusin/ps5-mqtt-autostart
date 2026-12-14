@@ -79,7 +79,7 @@ const DEFAULT_STANDBY_RETRY_DELAYS_MS: readonly number[] = [10000, 30000, 60000]
 // index.js). Appended to NODE_OPTIONS, not replacing it: under Yarn PnP it
 // already carries the PnP loader the child needs to resolve `playactor`.
 // https://github.com/FunkeyFlo/ps5-mqtt/issues/678
-const PLAYACTOR_ENV: NodeJS.ProcessEnv = {
+export const PLAYACTOR_ENV: NodeJS.ProcessEnv = {
   ...process.env,
   NODE_OPTIONS: [
     process.env.NODE_OPTIONS,

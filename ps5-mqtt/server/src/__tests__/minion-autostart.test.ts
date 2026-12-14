@@ -16,7 +16,8 @@ import {
   createRestartBudget,
   retryableSessionFailure,
   remoteAlreadyInUse,
-  wakePacket,
+  playactorLoginCommand,
+  passcodeNeeded,
   describeReactorFailure,
   directRouteMissedSwitch,
   keepFailureScreenshots,
@@ -541,11 +542,23 @@ describe("remoteAlreadyInUse", () => {
   })
 })
 
-describe("wakePacket", () => {
-  it("is Reactor's and chiaki-ng's PS5 WAKEUP", () => {
-    expect(wakePacket("0a1b2c3d").toString("latin1")).toBe(
-      "WAKEUP * HTTP/1.1\nclient-type:vr\nauth-type:R\nmodel:w\napp-type:r\n" +
-        "user-credential:169552957\ndevice-discovery-protocol-version:00030010\n\0",
+describe("playactorLoginCommand", () => {
+  it("logs in with the stored credentials and the passcode", () => {
+    expect(
+      playactorLoginCommand("192.168.1.160", "/data/it's.json", "1234"),
+    ).toBe(
+      "exec playactor login --ip 192.168.1.160 --timeout 4000 --connect-timeout 5000" +
+        " --no-open-urls --no-auth --pass-code '1234' -c '/data/it'\''s.json'",
     )
+  })
+  it("refuses an address that isn't IPv4", () => {
+    expect(() => playactorLoginCommand("x; rm", "/c.json")).toThrow()
+  })
+})
+
+describe("passcodeNeeded", () => {
+  it("spots playactor's passcode error", () => {
+    expect(passcodeNeeded("RpcError: PASSCODE_IS_NEEDED")).toBe(true)
+    expect(passcodeNeeded("Error: timed out")).toBe(false)
   })
 })

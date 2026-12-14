@@ -10,7 +10,6 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises"
-import { createSocket } from "node:dgram"
 import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -18,7 +17,9 @@ import path from "node:path"
 import { promisify } from "node:util"
 import createDebugger from "debug"
 
+import { PLAYACTOR_ENV } from "./playactor/client"
 import type { Device } from "./redux/types"
+import { buildPassCodeArg } from "./util/pass-code"
 
 const execute = promisify(execFile)
 const debug = createDebugger("@ha:ps5:minion")
@@ -372,41 +373,98 @@ export function retryableSessionFailure(message: string) {
 
 export const SESSION_RETRY_DELAY_MS = 5_000
 
-// After a session that found no home screen: long enough for the PS5 to load it
-// and to let go of that session (5 s was met with "Remote is already in use").
-export const HOME_SCREEN_RETRY_DELAY_MS = 9_000
+// Signing the paired account in: playactor's Remote Play login (session init,
+// the control connection, then its Login request), which the PS5 accepts on its
+// profile screen, where it refuses the video stream Reactor needs. Learned from
+// ps5upload: a booting console takes the session only in a short window, so try
+// every 2 s rather than backing off.
+export const SIGN_IN_WAIT_MS = 25_000
+export const SIGN_IN_RETRY_MS = 2_000
+// The PS5 holds a session for a moment after it closes.
+export const AFTER_SIGN_IN_MS = 3_000
 
-// Remote Play's wake packet (chiaki-ng discovery.c WAKEUP, as Reactor sends it),
-// whose user-credential is the registration key read as a hex number. A PS5 in rest
-// mode wakes and signs that account in; sent while it shows its profile screen, it
-// may sign the account in there too (an experiment: the PS5 refuses Remote Play on
-// that screen, so nothing else can get past it).
-export function wakePacket(registKey: string) {
-  const credential = BigInt("0x" + registKey).toString(10)
-  return Buffer.from(
-    "WAKEUP * HTTP/1.1\nclient-type:vr\nauth-type:R\nmodel:w\napp-type:r\n" +
-      `user-credential:${credential}\n` +
-      "device-discovery-protocol-version:00030010\n\0",
-    "latin1",
+export function playactorLoginCommand(
+  ip: string,
+  credentialStoragePath: string,
+  loginPasscode?: string,
+) {
+  if (!/^[\d.]+$/.test(ip)) throw new Error(`not an IPv4 address: ${ip}`)
+  return (
+    `exec playactor login --ip ${ip} --timeout 4000 --connect-timeout 5000` +
+    ` --no-open-urls --no-auth` +
+    buildPassCodeArg(loginPasscode) +
+    ` -c '${credentialStoragePath.replace(/'/g, "'\\''")}'`
   )
 }
 
-export async function sendWakePacket(host: string, registKey: string) {
-  const packet = wakePacket(registKey)
-  const socket = createSocket("udp4")
-  try {
-    for (let i = 0; i < 3; i++) {
-      if (i) await sleep(300)
-      await new Promise<void>((resolve, reject) =>
-        socket.send(packet, 9302, host, (error) =>
-          error ? reject(error) : resolve(),
-        ),
-      )
-    }
-  } finally {
-    socket.close()
-  }
+export function passcodeNeeded(output: string) {
+  return /PASSCODE_IS_NEEDED/.test(output)
 }
+
+async function signIn(
+  device: Device,
+  credentialStoragePath: string,
+  loginPasscode: string | undefined,
+  stillEnabled: () => boolean,
+): Promise<boolean> {
+  const command = playactorLoginCommand(
+    device.address.address,
+    credentialStoragePath,
+    loginPasscode,
+  )
+  const started = Date.now()
+  let last = ""
+  for (let attempt = 1; ; attempt++) {
+    const tried = Date.now()
+    const failure = await execute("/bin/sh", ["-c", command], {
+      timeout: 15_000,
+      killSignal: "SIGKILL",
+      env: PLAYACTOR_ENV,
+    }).then(
+      () => undefined,
+      (error: unknown) => {
+        const { stderr = "", stdout = "" } = error as {
+          stderr?: string
+          stdout?: string
+        }
+        return (
+          (stderr + stdout).split(/\r?\n/).filter(Boolean).slice(-1)[0] ??
+          String(error)
+        )
+      },
+    )
+    if (failure === undefined) {
+      debug(
+        "Signed the paired account in on %s (%d s, try %d)",
+        device.name,
+        Math.round((Date.now() - started) / 1000),
+        attempt,
+      )
+      return true
+    }
+    last = failure
+    if (passcodeNeeded(failure)) {
+      debug(
+        "Could not sign in on %s: the account has a login passcode; set it in the add-on's options",
+        device.name,
+      )
+      return false
+    }
+    if (!stillEnabled() || Date.now() - started >= SIGN_IN_WAIT_MS) break
+    await sleep(Math.max(0, SIGN_IN_RETRY_MS - (Date.now() - tried)))
+  }
+  debug(
+    "Could not sign in on %s within %d s: %s",
+    device.name,
+    Math.round((Date.now() - started) / 1000),
+    last,
+  )
+  return false
+}
+
+// After a session that found no home screen: long enough for the PS5 to load it
+// and to let go of that session (5 s was met with "Remote is already in use").
+export const HOME_SCREEN_RETRY_DELAY_MS = 9_000
 
 // The PS5 still holds the last session for a few seconds after it ends.
 export function remoteAlreadyInUse(message: string) {
@@ -692,6 +750,11 @@ export function createMinionLauncher(
         // the session before (Remote is already in use). Each is tried again
         // after a pause, for up to PROFILE_WAIT_MS but at least once; a home
         // screen missed twice goes through the menu. Never after a Cross.
+        if (
+          await signIn(device, credentialStoragePath, loginPasscode, stillEnabled)
+        )
+          await sleep(AFTER_SIGN_IN_MS)
+        if (!stillEnabled()) return
         const started = Date.now()
         let route: AutostartRoute = "direct"
         let missedSwitch = 0
@@ -734,32 +797,6 @@ export function createMinionLauncher(
               )
             }
             if (missed && ++missedSwitch >= 2) route = "menu"
-            if (refused && takionInitTimedOut(stderr)) {
-              const registKey = await readFile(
-                path.join(directory, "keys.json"),
-                "utf8",
-              )
-                .then(
-                  (text) =>
-                    (JSON.parse(text) as { regist_key?: string }).regist_key,
-                )
-                .catch(() => undefined)
-              if (registKey && /^[a-f\d]{1,16}$/i.test(registKey)) {
-                await sendWakePacket(device.address.address, registKey).then(
-                  () =>
-                    debug(
-                      "Sent %s the wake packet with the paired account, to sign it in",
-                      device.name,
-                    ),
-                  (error: unknown) =>
-                    debug(
-                      "Could not send %s the wake packet: %o",
-                      device.name,
-                      error,
-                    ),
-                )
-              }
-            }
             debug(
               "%s on %s; trying again in %d ms%s",
               inUse
